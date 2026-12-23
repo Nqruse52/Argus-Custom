@@ -1,0 +1,11 @@
+Third-party crates added in Argus-Custom (not listed in upstream Argus/THIRD-PARTY-NOTICES.txt)
+
+- tokio-tungstenite 0.26.2 (MIT)
+  https://github.com/snapview/tokio-tungstenite
+- tungstenite 0.26.2 (MIT OR Apache-2.0)
+  https://github.com/snapview/tungstenite-rs
+- qrcode 0.14.1 (MIT OR Apache-2.0)
+  https://github.com/kennytm/qrcode-rust
+
+See Argus/THIRD-PARTY-NOTICES.txt for all upstream third-party components and full license texts.
+The Argus-iOS client uses Apple system frameworks only (no external package dependencies).

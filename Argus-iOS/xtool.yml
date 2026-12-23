@@ -1,0 +1,5 @@
+version: 1
+bundleID: dev.argus.remote.ios
+product: ArgusRemote
+infoPath: xtool-Info.plist
+iconPath: Sources/Assets.xcassets/AppIcon.appiconset/AppIcon.png

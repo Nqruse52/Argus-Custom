@@ -1,0 +1,20 @@
+[package]
+name = "argus-cli"
+description = "Read-only JSON inspector for AI agents, built on argus-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "argus-cli"
+path = "src/main.rs"
+
+[dependencies]
+argus-core = { path = "../argus-core" }
+argus-service = { path = "../argus-service" }
+serde_json = "1"
+windows.workspace = true

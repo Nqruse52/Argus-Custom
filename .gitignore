@@ -1,0 +1,21 @@
+# Build outputs
+Argus/target/
+Argus-iOS/.build/
+Argus-iOS/.bsp/
+Argus-iOS/xtool/
+*.ipa
+*.exe
+*.zip
+node_modules/
+
+# Local runtime configs and personal assets
+bg/
+remote/config.json
+.env
+.env.*
+
+# Internal agent docs and local logs
+GEMINI.md
+CLAUDE.md
+*.log
+*.tmp
