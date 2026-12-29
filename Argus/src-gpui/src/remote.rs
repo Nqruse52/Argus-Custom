@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use argus_app::commands as app_commands;
 use argus_core::Snapshot;
-use argus_core::actions::{CpuSets, IoPriority, MemoryPriority, Priority};
+use argus_core::actions::{CoreChange, IoPriority, MemoryPriority, Priority, Processors};
 use argus_core::services::ServiceAction;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
@@ -760,7 +760,7 @@ async fn handle_http(stream: TcpStream, expected_token: String) {
         let resp = serde_json::json!({
             "ok": true,
             "app": "Argus",
-            "version": "20.9"
+            "version": "21.0"
         })
         .to_string();
         let _ = write_json_response(stream, 200, "OK", &resp).await;
@@ -1039,19 +1039,46 @@ async fn dispatch_http(
                     }
                     "cpu_sets" => {
                         let sets = match req.value.as_deref().unwrap_or("") {
-                            "all" => CpuSets::All,
-                            "performance" => CpuSets::Performance,
-                            "efficient" => CpuSets::Efficient,
+                            "all" => Processors::default(),
+                            "performance" => {
+                                let picked: Processors = argus_core::hardware::cpu_info()
+                                    .threads
+                                    .iter()
+                                    .filter(|t| !t.efficient)
+                                    .map(|t| (t.group, t.processor))
+                                    .collect();
+                                if picked.is_empty() {
+                                    return Err("no performance cores available".to_owned());
+                                }
+                                picked
+                            }
+                            "efficient" => {
+                                let picked: Processors = argus_core::hardware::cpu_info()
+                                    .threads
+                                    .iter()
+                                    .filter(|t| t.efficient)
+                                    .map(|t| (t.group, t.processor))
+                                    .collect();
+                                if picked.is_empty() {
+                                    return Err("no efficiency cores available".to_owned());
+                                }
+                                picked
+                            }
                             other => return Err(format!("unknown cpu_sets: {other}")),
                         };
-                        app_commands::set_cpu_sets(
+                        let change = CoreChange {
+                            sets: Some(sets),
+                            affinity: None,
+                        };
+                        app_commands::set_cores(
                             app.elevated,
                             &app.sampler,
                             &router,
                             req.pid,
                             req.birth_ms,
-                            sets,
+                            &change,
                         )
+                        .map(|_| ())
                         .map_err(|e| format!("{e:?}"))
                     }
                     other => Err(format!("unknown action: {other}")),

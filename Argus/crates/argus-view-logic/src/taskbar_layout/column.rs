@@ -1,10 +1,12 @@
 //! The taskbar monitor down a vertical taskbar: each reading a stack of
 //! short lines across the taskbar's width, its name over its value, in each
-//! of the four styles:
+//! of the five styles:
 //!
 //! - labels: the name over the value;
 //! - figures: the same, the figure larger;
 //! - curves: a tile per reading, its name and value over its recent curve;
+//! - graphs: a curve's tile, as the labels' two rows need a horizontal
+//!   taskbar;
 //! - capsules: a capsule per reading, a dot in its device's colour before
 //!   its name.
 //!
@@ -15,9 +17,8 @@
 //! too small to read; a large figure is first set up to a fifth smaller to
 //! keep its unit, and a figure wider than the column is set smaller. All of
 //! it follows the widest value a reading may take, so that the column
-//! keeps its height as the values change. A value keeps the room
-//! it took lately (`Reserve`), its widest without one, and lies at the right
-//! of that room, centred in the column: changing values seldom move it. A
+//! keeps its height as the values change. A value lies at the right of
+//! its recent width, centred in the column. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
@@ -29,8 +30,7 @@ use std::time::Instant;
 /// Lays out `groups` in `look` down a vertical taskbar `width` pixels wide
 /// at `scale`, its sizes following the width as a horizontal taskbar's
 /// follow its height (`size_scale`); labels, capsules and figures keep
-/// their recent room in `reserve` when given one, at the time given with
-/// it, and the room of their widest values without. Only the readings that
+/// recent widths in `reserve` when given one. Only the readings that
 /// fit in `room` pixels down the taskbar show, the first ones. Nothing to
 /// show, or a taskbar too narrow, leaves the layout empty (no width).
 pub fn lay_out_column(
@@ -66,7 +66,7 @@ pub fn lay_out_column(
         Style::Capsules => ("column-capsules", reserve),
         // A curve's tile keeps the room of its widest value, as on a
         // horizontal taskbar.
-        Style::Curves => ("column-curves", None),
+        Style::Curves | Style::Graphs => ("column-curves", None),
     };
     let mut column = Column {
         fonts,
@@ -86,7 +86,7 @@ pub fn lay_out_column(
     let pad = match style {
         Style::Labels => column.labels(groups),
         Style::Figures => column.figures(groups),
-        Style::Curves => column.curves(groups, &mut layout.tiles),
+        Style::Curves | Style::Graphs => column.curves(groups, &mut layout.tiles),
         Style::Capsules => column.capsules(groups, &mut layout.pills),
     };
     // The readings that fit, each whole (a tile or a capsule each), and
@@ -256,6 +256,10 @@ fn units(cell: &Cell) -> (&str, &str) {
 impl<F: Fonts> Column<'_, F> {
     fn px(&self, logical: f32) -> i32 {
         (logical * self.scale).round() as i32
+    }
+
+    fn gap(&self, normal: f32, compact: f32) -> i32 {
+        self.px(self.look.spacing(normal, compact))
     }
 
     /// A reading's sizes from their logical pixels.
@@ -522,7 +526,7 @@ impl<F: Fonts> Column<'_, F> {
     fn rates(&mut self, group: &Group, sizes: Sizes) {
         for (row, cell) in group.cells.iter().enumerate() {
             if row > 0 {
-                self.y += self.px(3.);
+                self.y += self.gap(3., 1.);
             }
             let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
             let name = Name {
@@ -567,7 +571,7 @@ impl<F: Fonts> Column<'_, F> {
     /// at the column's ends.
     fn labels(&mut self, groups: &[Group]) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(7.));
+        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(3., 1.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -609,7 +613,7 @@ impl<F: Fonts> Column<'_, F> {
         // beside it.
         let large = self.sizes(11., 20., 12., 16.);
         let body = self.sizes(12., 14., 11., 14.);
-        let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(8.));
+        let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(4., 2.));
         self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
@@ -651,9 +655,9 @@ impl<F: Fonts> Column<'_, F> {
         let (side, inside, pad, gap, curve) = (
             self.px(3.),
             self.px(3.),
-            self.px(4.),
-            self.px(4.),
-            self.px(14.),
+            self.gap(4., 2.),
+            self.gap(2., 1.),
+            self.gap(14., 10.),
         );
         self.gap = gap;
         let (left, right) = (side, self.right - side);
@@ -668,7 +672,7 @@ impl<F: Fonts> Column<'_, F> {
                 self.y += gap;
             }
             let top = self.y;
-            self.y += self.px(4.);
+            self.y += self.gap(4., 2.);
             match group.cells.as_slice() {
                 [cell] => {
                     let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
@@ -705,9 +709,9 @@ impl<F: Fonts> Column<'_, F> {
         let (side, inside, pad, gap, ends) = (
             self.px(3.),
             self.px(3.),
-            self.px(4.),
-            self.px(4.),
-            self.px(7.),
+            self.gap(4., 2.),
+            self.gap(2., 1.),
+            self.gap(7., 4.),
         );
         self.gap = gap;
         let (left, right) = (side, self.right - side);
@@ -892,7 +896,7 @@ mod tests {
                 let [lit_left, lit_top, lit_right, lit_bottom] = lit.bounds();
                 assert!(top <= lit_top && lit_bottom <= bottom, "{style:?} {key}");
                 match style {
-                    Style::Curves => assert_eq!(lit.shape, Shape::Tile),
+                    Style::Curves | Style::Graphs => assert_eq!(lit.shape, Shape::Tile),
                     Style::Capsules => assert_eq!(lit.shape, Shape::Pill),
                     // Across the whole width: the drawing keeps it clear of
                     // the taskbar's edges.
@@ -982,6 +986,7 @@ mod tests {
             }],
             tone,
             history: vec![0.2, 0.6, 0.4],
+            pair: Vec::new(),
         }
     }
 
@@ -997,6 +1002,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
+            pair: Vec::new(),
         }
     }
 
@@ -1020,8 +1026,9 @@ mod tests {
         run.x + Scaled.width(&run.text, run.size, run.value)
     }
 
-    const STYLES: [Style; 4] = [
+    const STYLES: [Style; 5] = [
         Style::Labels,
+        Style::Graphs,
         Style::Figures,
         Style::Curves,
         Style::Capsules,
@@ -1051,15 +1058,15 @@ mod tests {
         assert!(figure.baseline > name.baseline);
         assert_eq!(right(run(&layout, "%")), (48 + 31) / 2);
         assert_eq!(figure.size, 14);
-        // Lines of 14 and 17 px, 6 px from the top, 7 apart.
+        // Lines of 14 and 17 px, 6 px from the top, 3 apart.
         assert_eq!(name.baseline, 6 + 11);
-        assert_eq!(run(&layout, "RAM").baseline, 6 + 14 + 17 + 7 + 11);
+        assert_eq!(run(&layout, "RAM").baseline, 6 + 14 + 17 + 3 + 11);
         // Every run inside the column, 4 px from its edges.
         for run in &layout.runs {
             assert!(run.x >= 4 && right(run) <= 44, "{run:?}");
         }
         // Six lines and the pair's 3 px apart: two readings, two rates.
-        assert_eq!(layout.height, 6 + 4 * (14 + 17) + 7 + 7 + 3 + 6);
+        assert_eq!(layout.height, 6 + 4 * (14 + 17) + 3 + 3 + 3 + 6);
     }
 
     #[test]
@@ -1124,7 +1131,7 @@ mod tests {
     }
 
     #[test]
-    fn a_value_keeps_the_room_it_took_lately() {
+    fn the_right_edge_tracks_the_recent_maximum_in_a_vertical_column() {
         let mut reserve = Reserve::default();
         let start = Instant::now();
         let mut lay = |cpu: &str, seconds: u64| {
@@ -1137,8 +1144,7 @@ mod tests {
                 Some((&mut reserve, start + Duration::from_secs(seconds))),
             )
         };
-        // "7%" (8 + 6) centred alone, then "100%" (25 + 6) widens its room
-        // at once, which holds a minute after it.
+        // The 14 px slot expands to 31 px, then shrinks after a minute.
         assert_eq!(right(run(&lay("7%", 0), "%")), (48 + 14) / 2);
         assert_eq!(right(run(&lay("100%", 5), "%")), (48 + 31) / 2);
         assert_eq!(right(run(&lay("7%", 30), "%")), (48 + 31) / 2);
@@ -1151,7 +1157,7 @@ mod tests {
         let curves = lay_out_column(&groups, 48, 1., Style::Curves, &Scaled, None);
         assert_eq!(curves.tiles.len(), 3);
         for pair in curves.tiles.windows(2) {
-            assert_eq!(pair[1].rect[1] - pair[0].rect[3], 4);
+            assert_eq!(pair[1].rect[1] - pair[0].rect[3], 2);
         }
         let tile = &curves.tiles[0];
         assert_eq!((tile.rect[0], tile.rect[2]), (3, 45));

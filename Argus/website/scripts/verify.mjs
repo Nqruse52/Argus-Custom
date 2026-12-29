@@ -15,6 +15,7 @@ import {
   repo,
 } from "./release.mjs";
 import { verifyLocalDownloads, verifyOnlineDownloads } from "./verify-downloads.mjs";
+import { verifyEdge, verifyApi } from "./edge.mjs";
 
 const dist = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -168,13 +169,17 @@ async function local() {
     "changelog/",
     "security/",
     "privacy/",
-    "signing/",
   ]) {
     for (const { id } of languages) {
       const prefix = id === "zh" ? "" : id + "/";
       const page = pages.get(prefix + path + "index.html");
       assert(page, "Missing localized page " + prefix + path);
       assert.equal(page.canonical, origin + "/" + prefix + path);
+      if (path === "download/") {
+        for (const file of Object.values(release.files)) {
+          assert(page.links.includes(file.url) && page.links.includes(file.upstream), "Missing download link for " + file.name);
+        }
+      }
       for (const alternate of languages)
         assert.equal(page.alternates.get(alternate.tag), origin + localized(alternate.id, "/" + path));
       if (path === "" || path === "download/") {
@@ -238,6 +243,14 @@ async function local() {
     }
   }
   const moved = await readFile(join(dir, "_redirects"), "utf8");
+  for (const { id } of languages) {
+    const from = localized(id, "/signing/");
+    const to = localized(id, "/download/");
+    assert(!pages.has(from.slice(1) + "index.html"), "Obsolete page " + from);
+    assert(pages.get(to.slice(1) + "index.html").ids.has("checksums"), "Missing checksum anchor on " + to);
+    for (const path of [from, from + "index.md"])
+      assert(moved.split(/\r?\n/).includes(`${path} ${to}#checksums 301`), "Missing redirect for " + path);
+  }
   // Each old address also redirects as index.md, where requests for Markdown arrive.
   for (const from of ["/questions/", "/en/questions/", "/search/"].flatMap((path) => [path, path + "index.md"]))
     assert(
@@ -301,11 +314,11 @@ async function local() {
   );
   for (const service of ["site", "downloads", "updates", "www"]) {
     const items = await files(join(dist, service));
-    assert(items.length <= 20000);
+    assert(items.length <= (process.env.ARGUS_EDGE_ENABLED === "true" ? 100000 : 20000));
     for (const item of items)
       assert(
         (await stat(join(dist, service, item))).size <= assetLimit,
-        `${service}/${item} exceeds Free asset size`,
+        `${service}/${item} exceeds static asset size`,
       );
   }
   await verifyLocalDownloads(dist, release);
@@ -325,15 +338,27 @@ async function local() {
     }
   }
   console.log(
-    `Validated ${pages.size} HTML files, ${links} internal links and anchors, verified downloads and Free limits.`,
+    `Validated ${pages.size} HTML files, ${links} internal links and anchors, verified downloads and static asset limits.`,
   );
 }
 
 async function online(service) {
+  if (service === "api" || (service === "downloads" && process.env.ARGUS_EDGE_ENABLED === "true")) {
+    const verify = service === "api" ? verifyApi : verifyEdge;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await verify(release);
+      } catch (error) {
+        // Retry metadata while the new version propagates. Full downloads have their own retry budget.
+        if (attempt === 4 || error.message.startsWith("Public verification failed:")) throw error;
+        await delay(2000 * (attempt + 1));
+      }
+    }
+  }
   if (service === "downloads") return verifyOnlineDownloads(release);
   const targets =
     service === "updates"
-      ? ["latest", "beta"].map((c) => [`${feedOrigin}/${c}.json`, null])
+      ? (await readdir(join(dist,"updates"))).filter(n => n.endsWith(".json")).map(n => [feedOrigin + "/" + n, null])
       : service === "www"
         ? [["https://www.argustask.com/download/", null]]
         : [
@@ -429,7 +454,7 @@ async function negotiation() {
   }
 }
 const service = process.argv[2];
-if (service && !["site", "downloads", "updates", "www"].includes(service))
+if (service && !["site", "downloads", "updates", "www", "api"].includes(service))
   throw Error("Unknown verification target");
 if (service) await online(service);
 else await local();

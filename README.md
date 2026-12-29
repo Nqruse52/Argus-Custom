@@ -1,8 +1,8 @@
 # Argus-Custom
 
-[Argus](https://github.com/Ray-lea/Argus)（上流ベース `0.9.1` / ライセンス: `AGPL-3.0-or-later`）に、動的背景画像・透過 UI、リモート監視サーバー、iOS クライアント、読み取り専用 CLI / MCP サーバーなどを追加した改造版リポジトリです。
+[Argus](https://github.com/Ray-lea/Argus)（上流ベース `0.10.0` / 表示 `21.0` / ライセンス: `AGPL-3.0-or-later`）に、動的背景画像・透過 UI、リモート監視サーバー、iOS クライアント、読み取り専用 CLI / MCP サーバーなどを追加した改造版リポジトリです。
 
-> 本リポジトリは上流 [Ray-lea/Argus](https://github.com/Ray-lea/Argus) を改変した非公式のカスタム版です（改変日: 2026-12-24）。元の著作権表示およびライセンスを継承しています。
+> 本リポジトリは上流 [Ray-lea/Argus](https://github.com/Ray-lea/Argus) を改変した非公式のカスタム版です（改変日: 2026-12-29）。元の著作権表示およびライセンスを継承しています。
 
 ---
 
@@ -42,6 +42,10 @@
   - ウィンドウが非アクティブなまま 10 秒経過すると、グラフ更新を止めずに未使用メモリを OS へ返却します。
 - **公式版との共存・表示バージョン調整**
   - 既定のアプリ識別子を `dev.argus.taskmanager.custom` に変更し、公式版 Argus と競合せずに共存できます。
+  - 画面表示バージョンは `21.0`、内部パッケージバージョンは上流の `0.10.0`（特権サービス IPC 第 15 版）を維持しています。
+- **v0.10.0 追従**
+  - `remote.rs` の CPU コア設定（`cpu_sets`）を、上流の `CoreChange` / `Processors` + `set_cores` API へ適合させました（`"all"` / `"performance"` / `"efficient"` の互換を維持）。
+  - 公式 MCP（`argus.exe --mcp`）の強化に伴い、`argus-cli` は詳細センサー・TCP/UDP 接続・ウィンドウ一覧・ハンドル/I/O ランキング・GUI 非起動時の単発診断に補完利用する構成です。
 
 ---
 
